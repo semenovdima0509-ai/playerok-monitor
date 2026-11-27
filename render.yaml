@@ -1,0 +1,17 @@
+services:
+  - type: web
+    name: playerok-monitor
+    runtime: node
+    plan: free
+    buildCommand: npm install
+    startCommand: npm start
+    healthCheckPath: /health
+    envVars:
+      - key: MAIL_USER
+        sync: false
+      - key: MAIL_APP_PASSWORD
+        sync: false
+      - key: IMAP_HOST
+        value: imap.mail.ru
+      - key: IMAP_PORT
+        value: "993"
