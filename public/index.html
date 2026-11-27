@@ -1,0 +1,62 @@
+<!doctype html>
+<html lang="ru">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <meta name="theme-color" content="#101522">
+  <title>Playerok — Монитор продаж</title>
+  <style>
+    :root{color-scheme:dark;--bg:#0b1020;--panel:#141c2e;--muted:#93a1b8;--line:#26334a;--text:#eef3ff;--blue:#6c8cff;--green:#42d392;--yellow:#f4c66a}
+    *{box-sizing:border-box}body{margin:0;background:radial-gradient(ellipse at top,#182542 0,#0b1020 55%);color:var(--text);font:15px/1.5 system-ui,-apple-system,Segoe UI,Roboto,sans-serif}
+    main{max-width:1000px;margin:auto;padding:28px 18px 60px}.top{display:flex;align-items:center;justify-content:space-between;gap:14px;flex-wrap:wrap}
+    h1{font-size:clamp(25px,4vw,36px);margin:0}.sub{color:var(--muted);margin:5px 0 0}.pill{border:1px solid var(--line);border-radius:999px;padding:7px 12px;color:var(--muted);font-size:13px}
+    .cards{display:grid;grid-template-columns:repeat(3,1fr);gap:14px;margin:26px 0}.card,.section{background:rgba(20,28,46,.92);border:1px solid var(--line);border-radius:18px;padding:18px;box-shadow:0 12px 35px #0002}
+    .metric{font-size:30px;font-weight:750;margin-top:5px}.muted{color:var(--muted)}.section h2{font-size:18px;margin:0 0 14px}
+    .toolbar{display:flex;justify-content:space-between;gap:12px;align-items:center;flex-wrap:wrap;margin-bottom:14px}
+    button{border:0;border-radius:11px;background:var(--blue);color:white;padding:10px 15px;font-weight:650;cursor:pointer}button:disabled{opacity:.55;cursor:wait}
+    .tablewrap{overflow-x:auto}table{width:100%;border-collapse:collapse;min-width:560px}th,td{text-align:left;padding:13px 10px;border-bottom:1px solid var(--line)}th{font-size:12px;text-transform:uppercase;letter-spacing:.06em;color:var(--muted)}
+    .status{display:inline-block;border-radius:999px;padding:4px 9px;font-size:12px;background:#29334a;color:#d7e0f3}.status.sale{background:#183c34;color:#75e3b5}.status.review{background:#493b20;color:#ffdb8d}
+    .empty{text-align:center;color:var(--muted);padding:30px 12px}.note{font-size:13px;color:var(--muted);margin-top:16px}.error{color:#ff9b9b}.ok{color:var(--green)}
+    @media(max-width:650px){main{padding:20px 12px}.cards{grid-template-columns:1fr}.card{padding:14px}.section{padding:14px}}
+  </style>
+</head>
+<body>
+<main>
+  <header class="top">
+    <div><h1>Playerok · Монитор продаж</h1><p class="sub">Твоя панель проверки покупок</p></div>
+    <div class="pill" id="connection">Проверяю подключение…</div>
+  </header>
+  <section class="cards">
+    <div class="card"><div class="muted">Возможные продажи</div><div class="metric" id="salesCount">—</div></div>
+    <div class="card"><div class="muted">Письма для проверки</div><div class="metric" id="reviewCount">—</div></div>
+    <div class="card"><div class="muted">Последняя проверка</div><div class="metric" style="font-size:19px" id="lastCheck">—</div></div>
+  </section>
+  <section class="section">
+    <div class="toolbar"><div><h2>События Playerok</h2><div class="muted" style="font-size:13px">Автоматическое обновление каждые 30 секунд</div></div><button id="refresh">Обновить сейчас</button></div>
+    <div class="tablewrap"><table><thead><tr><th>Письмо / товар</th><th>Цена</th><th>Статус</th><th>Получено</th></tr></thead><tbody id="rows"><tr><td colspan="4" class="empty">Пока событий нет.</td></tr></tbody></table></div>
+    <p class="note" id="message">Ожидаю подключения почты Mail.ru.</p>
+  </section>
+  <p class="note">Важно: это предварительный мониторинг уведомлений из почты, а не прямое подключение к Playerok. Метка «Возможная продажа» не подтверждает завершение сделки. После первого настоящего письма можно настроить точное распознавание.</p>
+</main>
+<script>
+const $=id=>document.getElementById(id);
+function esc(s){return String(s??'').replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));}
+function statusLabel(x){return x.status==='sale'?'<span class="status sale">Возможная продажа</span>':'<span class="status review">Проверить письмо</span>';}
+async function load(){
+  const b=$('refresh');b.disabled=true;
+  try{
+    const r=await fetch('/api/status',{cache:'no-store'});if(!r.ok)throw new Error('Сервер ответил '+r.status);
+    const d=await r.json(),items=d.events||[];
+    $('connection').textContent=d.connected?'Почта подключена':'Сервер работает · почта не подключена';
+    $('connection').className='pill '+(d.connected?'ok':'');
+    $('salesCount').textContent=items.filter(x=>x.status==='sale').length;
+    $('reviewCount').textContent=items.filter(x=>x.status!=='sale').length;
+    $('lastCheck').textContent=d.lastCheck?new Date(d.lastCheck).toLocaleTimeString('ru-RU'):'—';
+    $('message').textContent=d.message||'Автоматическое обновление включено.';
+    $('rows').innerHTML=items.length?items.map(x=>'<tr><td><strong>'+esc(x.title||x.subject||'Письмо Playerok')+'</strong><div class="muted">'+esc(x.sender||'')+'</div></td><td>'+esc(x.price||'—')+'</td><td>'+statusLabel(x)+'</td><td>'+(x.receivedAt?new Date(x.receivedAt).toLocaleString('ru-RU'):'—')+'</td></tr>').join(''):'<tr><td colspan="4" class="empty">Пока писем от Playerok не найдено.</td></tr>';
+  }catch(e){$('connection').textContent='Нет связи с сервером';$('connection').className='pill error';$('message').textContent='Не удалось получить данные: '+e.message;}
+  finally{b.disabled=false;}
+}
+$('refresh').addEventListener('click',load);load();setInterval(load,30000);
+</script>
+</body></html>
